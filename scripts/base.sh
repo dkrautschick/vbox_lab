@@ -58,6 +58,21 @@ base_packages() {
 os_upgrade() {
   case "$DISTRO" in
     debian)
+      # Die Box kennt ihr GRUB-Zielgeraet nicht mehr (debconf-Datenbank geleert).
+      # Ohne diese Angabe bricht ein grub-pc-Update im unbeaufsichtigten Lauf ab.
+      if dpkg -s grub-pc >/dev/null 2>&1; then
+        local src bootdisk
+        src=$(findmnt -no SOURCE /boot 2>/dev/null || findmnt -no SOURCE /)
+        bootdisk=$(lsblk -nslo NAME,TYPE "${src%%\[*}" | awk '$2=="disk" {print $1}' | tail -1)
+        if [ -n "$bootdisk" ] && [ -b "/dev/$bootdisk" ]; then
+          echo "grub-pc grub-pc/install_devices multiselect /dev/$bootdisk" | debconf-set-selections
+          log "GRUB-Zielgeraet: /dev/$bootdisk"
+        else
+          warn "Boot-Platte nicht ermittelt - grub-pc-Update kann scheitern."
+        fi
+      fi
+      # Reste eines abgebrochenen Laufs zu Ende konfigurieren
+      DEBIAN_FRONTEND=noninteractive dpkg --configure -a || return 1
       DEBIAN_FRONTEND=noninteractive apt-get -y -q \
         -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold dist-upgrade
       ;;
