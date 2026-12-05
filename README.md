@@ -1,6 +1,6 @@
 # vbox_lab
 
-Drei Vagrant-Umgebungen für VirtualBox auf einem Windows-11-Host:
+Drei Vagrant-Umgebungen für VirtualBox:
 
 | Umgebung | Ordner | VMs | je VM | Zweck |
 |---|---|---|---|---|
@@ -15,7 +15,7 @@ wenige Zeilen lang; die gemeinsame Logik liegt in `lib/lab.rb`.
 
 | Teil | geprüft | nicht geprüft |
 |---|---|---|
-| Vagrantfiles | `vagrant validate` mit Vagrant 2.4.9 für alle drei Umgebungen | Lauf gegen VirtualBox (Import, Verschieben nach `D:\VM`, Bridge, Plattenvergrößerung) |
+| Vagrantfiles | `vagrant validate` mit Vagrant 2.4.9 für alle drei Umgebungen | Lauf gegen VirtualBox (Import, Verschieben in den VM-Ordner, Bridge, Plattenvergrößerung) |
 | Plattenlayout der Boxen | Partitionstabellen aller drei Boxen ausgelesen, Vergrößerung auf 70 GB an den Images durchgespielt | – |
 | PostgreSQL-Provisioning | kompletter Lauf in Debian-13- und Fedora-45-Containern, alle zehn Versionen, jede Extension per `CREATE EXTENSION` getestet (Tabelle unten) | Lauf in den echten VMs (systemd, Netz) |
 | Oracle | Shell-Syntax, DNS-/SCAN-Konfiguration in einem OL10-Container | **die gesamte Installation** – dafür braucht es die Oracle-Medien und die VMs |
@@ -26,10 +26,10 @@ wiederholbar (siehe unten).
 
 ## Voraussetzungen
 
-- VirtualBox 7.2 und **Vagrant 2.4.9 oder neuer** (erste Version mit Unterstützung für VirtualBox 7.2): `winget install Hashicorp.Vagrant`
-- Git für Windows. Die `.gitattributes` erzwingt Unix-Zeilenenden, unabhängig von `core.autocrlf`.
+- VirtualBox 7.2 und **Vagrant 2.4.9 oder neuer** (erste Version mit Unterstützung für VirtualBox 7.2)
+- Git. Die `.gitattributes` erzwingt Unix-Zeilenenden, unabhängig von der Git-Einstellung des Hosts.
 - **Arbeitsspeicher:** alle neun VMs gleichzeitig brauchen 48 GB (6 × 4 + 3 × 8). Die Umgebungen lassen sich einzeln starten.
-- **Plattenplatz auf `D:`:** die VM-Platten wachsen dynamisch bis 70 GB. Die fünf gemeinsamen ASM-Platten des RAC belegen sofort 56 GB, weil VirtualBox für geteilte Platten eine feste Größe verlangt.
+- **Plattenplatz im VM-Ordner:** die VM-Platten wachsen dynamisch bis 70 GB. Die fünf gemeinsamen ASM-Platten des RAC belegen sofort 56 GB, weil VirtualBox für geteilte Platten eine feste Größe verlangt.
 - Die Adressen 192.168.0.210 – 240 dürfen nicht im DHCP-Bereich des Routers liegen.
 - Für Oracle: die beiden Installationsarchive, siehe `oracle/software/README.md`.
 
@@ -44,7 +44,7 @@ wiederholbar (siehe unten).
 HashiCorp stellt die Vagrant-Registry zum **31.12.2026** ein. Die Debian-Box
 deshalb jetzt laden; einmal geladen bleibt sie lokal nutzbar:
 
-```powershell
+```bash
 vagrant box add bento/debian-13 --provider virtualbox
 ```
 
@@ -52,13 +52,14 @@ Debian selbst veröffentlicht für Version 13 nur libvirt-Boxen, deshalb bento.
 
 ## Schnellstart
 
-```powershell
+```bash
 git clone https://github.com/dkrautschick/vbox_lab.git
 cd vbox_lab
 
-# 1. Bridge-Adapter eintragen (sonst fragt Vagrant bei jeder VM nach)
-& "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe" list bridgedifs   # Zeile "Name:"
-notepad config\lab.yml                                                   # network.bridge_adapter
+# 1. In config/lab.yml eintragen:
+#    vm_folder               Ordner für die VMs
+#    network.bridge_adapter  Host-Adapter für die Bridge (sonst fragt Vagrant bei jeder VM nach)
+VBoxManage list bridgedifs       # Zeile "Name:" liefert den Adapternamen
 
 # 2. Umgebung bauen
 cd debian
@@ -88,7 +89,7 @@ Frei bleiben 213, 214, 218, 219 und 228 – 240.
 
 ## Anmelden
 
-```powershell
+```bash
 vagrant ssh deb-node0                 # aus dem Umgebungsordner
 ssh vagrant@192.168.0.210             # aus dem Heimnetz
 ```
@@ -99,13 +100,16 @@ bzw. `id_rsa.pub` vom Host werden beim Benutzer `vagrant` hinterlegt
 dem von Vagrant erzeugten: `.vagrant/machines/<VM>/virtualbox/private_key`.
 Passwort-Anmeldung per SSH ist abgeschaltet.
 
-## VM-Ordner `D:\VM`
+## VM-Ordner
+
+Die VMs liegen im Ordner `vm_folder` aus `config/lab.yml` (voreingestellt
+`D:/VM`; jeder andere Pfad geht genauso, etwa `/data/vm`).
 
 Vagrant hat keine Einstellung für den Zielordner einer VM. `lib/lab.rb`
 verschiebt deshalb jede VM direkt nach dem Import mit `VBoxManage movevm` nach
-`vm_folder`. Ist `D:\VM` bereits der VirtualBox-Standardordner, entfällt das.
+`vm_folder`. Ist das bereits der VirtualBox-Standardordner, entfällt das.
 Alternative ohne Verschieben: `vm_folder: ""` setzen und den Standardordner
-global ändern (`VBoxManage setproperty machinefolder D:\VM`).
+global ändern (`VBoxManage setproperty machinefolder <Ordner>`).
 
 Die Platte jeder VM wird auf 70 GB vergrößert, das Root-Dateisystem wächst beim
 ersten Start mit (Debian: LVM/ext4, Fedora: btrfs, Oracle Linux: LVM/xfs).
@@ -222,8 +226,8 @@ samt den beiden Artikeln. Die Installer-Aufrufe und Parameter sind von dort
 
 ### Ablauf
 
-```powershell
-# Archive nach oracle\software legen, dann:
+```bash
+# Archive nach oracle/software legen, dann:
 cd oracle
 vagrant up
 ```
@@ -249,7 +253,7 @@ Die Installation besteht aus diesen Schritten (Skript `oracle/scripts/50_install
 
 Bricht ein Schritt ab, nach der Korrektur fortsetzen:
 
-```powershell
+```bash
 vagrant provision ol-node0 --provision-with install
 ```
 
@@ -278,7 +282,7 @@ Dienst `lab-oracle-standby` (Listener und `startup mount`; die Redo-Anwendung
 startet der Broker).
 
 Komplett entfernen: `vagrant destroy -f`. Danach prüfen, dass der Ordner
-`D:\VM\vbox_lab_rac_shared` leer ist. Bleiben ASM-Platten zurück, werden sie
+`vbox_lab_rac_shared` im VM-Ordner leer ist. Bleiben ASM-Platten zurück, werden sie
 beim nächsten Aufbau wiederverwendet, und die Grid-Installation scheitert an
 den alten Plattenköpfen.
 
