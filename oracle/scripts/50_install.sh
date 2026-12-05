@@ -4,7 +4,7 @@
 #   Standby-Knoten -> Physical Standby -> Data-Guard-Broker
 # Laeuft als root. Jeder Schritt setzt einen Marker unter /var/lib/lab und wird
 # bei einem erneuten Lauf uebersprungen:
-#   vagrant provision OL_node0 --provision-with install
+#   vagrant provision ol-node0 --provision-with install
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 . /opt/lab/scripts/lib.sh

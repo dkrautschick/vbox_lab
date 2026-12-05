@@ -5,9 +5,9 @@
 # die gemeinsame Logik in ../lib/lab.rb.
 #
 #   vagrant up              alle drei Knoten bauen
-#   vagrant up fed_node0    nur einen Knoten
+#   vagrant up fed-node0    nur einen Knoten
 #   vagrant provision       Provisioning wiederholen (ueberspringt Erledigtes)
-#   vagrant ssh fed_node0   anmelden
+#   vagrant ssh fed-node0   anmelden
 
 require_relative "../lib/lab"
 

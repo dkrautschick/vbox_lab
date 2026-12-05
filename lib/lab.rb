@@ -12,6 +12,16 @@ module Lab
   ROOT = File.expand_path("..", __dir__)
   CFG  = YAML.load_file(File.join(ROOT, "config", "lab.yml"))
 
+  # Ein Name je Knoten: VM-Name, Vagrant-Maschinenname und Hostname zugleich.
+  %w[debian fedora oracle].each do |env_name|
+    CFG[env_name]["nodes"].each do |n|
+      unless n["name"].to_s.match?(/\A[a-z0-9]([-a-z0-9]*[a-z0-9])?\z/)
+        raise "config/lab.yml: Knotenname '#{n['name']}' (#{env_name}) ist kein gueltiger Hostname - " \
+              "nur Kleinbuchstaben, Ziffern und Bindestriche."
+      end
+    end
+  end
+
   module_function
 
   def cfg
@@ -94,7 +104,7 @@ module Lab
     {
       "LAB_ENV"           => env_name,
       "LAB_VM_NAME"       => n["name"],
-      "LAB_HOSTNAME"      => n["hostname"],
+      "LAB_HOSTNAME"      => n["name"],
       "LAB_DOMAIN"        => net["domain"],
       "LAB_PUBLIC_IP"     => n["ip"],
       "LAB_PUBLIC_MAC"    => mac_for(n["ip"]),
@@ -106,7 +116,7 @@ module Lab
       "LAB_SSH_PUBKEYS"   => host_ssh_pubkeys,
       "LAB_SSH_PASSWORD_LOGIN" => CFG["ssh_password_login"] ? "true" : "false",
       # "IP=Hostname" fuer alle Knoten der Umgebung -> /etc/hosts
-      "LAB_PEERS"         => CFG[env_name]["nodes"].map { |p| "#{p['ip']}=#{p['hostname']}" }.join(" ")
+      "LAB_PEERS"         => CFG[env_name]["nodes"].map { |p| "#{p['ip']}=#{p['name']}" }.join(" ")
     }
   end
 
@@ -127,7 +137,7 @@ module Lab
     node.vm.box_url = e["box_url"] unless e["box_url"].to_s.empty?
     node.vm.box_check_update = false
     node.vm.boot_timeout = 900
-    # Hostname setzen die Skripte selbst (Vagrant lehnt nichts ab, was wir nicht uebergeben).
+    # Den Hostnamen (= Knotenname) setzt scripts/base.sh im Gast.
     node.vm.synced_folder ".", "/vagrant", disabled: true
     node.vm.disk :disk, size: "#{e['disk_gb']}GB", primary: true
 
@@ -239,15 +249,15 @@ module Lab
     rac1, rac2, stby = by.call("rac1"), by.call("rac2"), by.call("standby")
     extra = []
     [rac1, rac2].each do |r|
-      extra << "#{r['vip']}=#{r['hostname']}-vip"
-      extra << "#{r['priv_ip']}=#{r['hostname']}-priv"
+      extra << "#{r['vip']}=#{r['name']}-vip"
+      extra << "#{r['priv_ip']}=#{r['name']}-priv"
     end
     env = base_env("oracle", n).merge(
       "LAB_EXTRA_HOSTS"        => extra.join(" "),
       "LAB_ORA_ROLE"           => n["role"],
-      "LAB_ORA_RAC1"           => rac1["hostname"],
-      "LAB_ORA_RAC2"           => rac2["hostname"],
-      "LAB_ORA_STBY"           => stby["hostname"],
+      "LAB_ORA_RAC1"           => rac1["name"],
+      "LAB_ORA_RAC2"           => rac2["name"],
+      "LAB_ORA_STBY"           => stby["name"],
       "LAB_ORA_RAC1_IP"        => rac1["ip"],
       "LAB_ORA_RAC2_IP"        => rac2["ip"],
       "LAB_ORA_STBY_IP"        => stby["ip"],
@@ -331,7 +341,7 @@ module Lab
 
         # Die eigentliche Installation (Grid, RAC-DB, Standby, Broker) steuert
         # der zuletzt gestartete Knoten. Wiederholbar mit:
-        #   vagrant provision OL_node0 --provision-with install
+        #   vagrant provision ol-node0 --provision-with install
         node.vm.provision "install", type: "shell", env: env,
                           inline: "bash /opt/lab/oracle/50_install.sh"
       end

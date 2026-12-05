@@ -4,9 +4,9 @@ Drei Vagrant-Umgebungen für VirtualBox auf einem Windows-11-Host:
 
 | Umgebung | Ordner | VMs | je VM | Zweck |
 |---|---|---|---|---|
-| Debian 13 | `debian/` | `deb_node0` – `deb_node2` | 2 CPU, 4 GB RAM, 70 GB | PostgreSQL 10 – 19 mit Extensions und Werkzeugen |
-| Fedora 45 | `fedora/` | `fed_node0` – `fed_node2` | 2 CPU, 4 GB RAM, 70 GB | dasselbe auf Fedora |
-| Oracle Linux 10 | `oracle/` | `OL_node0` – `OL_node2` | 2 CPU, 8 GB RAM, 70 GB | Oracle AI Database 26ai: Zwei-Knoten-RAC plus Physical Standby (Data Guard Broker) |
+| Debian 13 | `debian/` | `deb-node0` – `deb-node2` | 2 CPU, 4 GB RAM, 70 GB | PostgreSQL 10 – 19 mit Extensions und Werkzeugen |
+| Fedora 45 | `fedora/` | `fed-node0` – `fed-node2` | 2 CPU, 4 GB RAM, 70 GB | dasselbe auf Fedora |
+| Oracle Linux 10 | `oracle/` | `ol-node0` – `ol-node2` | 2 CPU, 8 GB RAM, 70 GB | Oracle AI Database 26ai: Zwei-Knoten-RAC plus Physical Standby (Data Guard Broker) |
 
 Alle Einstellungen stehen in **`config/lab.yml`**. Die Vagrantfiles sind nur
 wenige Zeilen lang; die gemeinsame Logik liegt in `lib/lab.rb`.
@@ -66,30 +66,30 @@ vagrant up
 ```
 
 `vagrant up` in `fedora/` und `oracle/` funktioniert genauso. Einzelne Knoten:
-`vagrant up deb_node0`.
+`vagrant up deb-node0`.
 
 ## Namen und Adressen
 
-| VM (VirtualBox, Vagrant) | Hostname | IP |
-|---|---|---|
-| `deb_node0`, `deb_node1`, `deb_node2` | `deb-node0` … `deb-node2` | 192.168.0.210 – 212 |
-| `fed_node0`, `fed_node1`, `fed_node2` | `fed-node0` … `fed-node2` | 192.168.0.215 – 217 |
-| `OL_node0`, `OL_node1` (RAC) | `ol-node0`, `ol-node1` | 192.168.0.220, 221 |
-| `OL_node2` (Standby) | `ol-node2` | 192.168.0.222 |
-| RAC-VIPs | `ol-node0-vip`, `ol-node1-vip` | 192.168.0.223, 224 |
-| SCAN | `ol-scan` | 192.168.0.225 – 227 |
+| Knoten | IP |
+|---|---|
+| `deb-node0`, `deb-node1`, `deb-node2` | 192.168.0.210 – 212 |
+| `fed-node0`, `fed-node1`, `fed-node2` | 192.168.0.215 – 217 |
+| `ol-node0`, `ol-node1` (RAC) | 192.168.0.220, 221 |
+| `ol-node2` (Standby) | 192.168.0.222 |
+| RAC-VIPs `ol-node0-vip`, `ol-node1-vip` | 192.168.0.223, 224 |
+| SCAN `ol-scan` | 192.168.0.225 – 227 |
 
 Frei bleiben 213, 214, 218, 219 und 228 – 240.
 
-- **Hostnamen mit Bindestrich:** Unterstriche sind in Hostnamen nicht zulässig; Vagrant lehnt sie ab und die Oracle Grid Infrastructure ebenfalls. Die VM-Namen in VirtualBox und Vagrant tragen den Unterstrich wie gewünscht.
-- **`OL_node2` statt `OL_node3`:** in der Anforderung stand `OL_node0, OL_node1, OL_node3`; ich habe das als Tippfehler gelesen. Falls Absicht: Name in `config/lab.yml` ändern.
+- **Ein Name pro Knoten:** der Name aus `config/lab.yml` ist zugleich VM-Name in VirtualBox, Maschinenname in Vagrant (`vagrant ssh deb-node0`) und Hostname im Gast. Durchgehend Bindestriche, weil Unterstriche in Hostnamen nicht zulässig sind (Vagrant und die Oracle Grid Infrastructure lehnen sie ab).
+- **`ol-node2` statt `ol-node3`:** in der Anforderung stand `ol-node0, ol-node1, ol-node3`; ich habe das als Tippfehler gelesen. Falls Absicht: Name in `config/lab.yml` ändern.
 - Jede VM hat zwei Netzwerkkarten: NAT (Internet, `vagrant ssh`) und die Bridge ins Heimnetz mit fester IP. Die Standardroute bleibt auf NAT; mit `network.default_route_via_bridge: true` läuft sie über den Router.
 - Bridging über WLAN funktioniert in VirtualBox nur eingeschränkt. Für das RAC mit seinen wandernden VIPs besser einen kabelgebundenen Adapter nehmen.
 
 ## Anmelden
 
 ```powershell
-vagrant ssh deb_node0                 # aus dem Umgebungsordner
+vagrant ssh deb-node0                 # aus dem Umgebungsordner
 ssh vagrant@192.168.0.210             # aus dem Heimnetz
 ```
 
@@ -228,8 +228,8 @@ cd oracle
 vagrant up
 ```
 
-`vagrant up` startet `OL_node1`, `OL_node2` und zuletzt `OL_node0`. Auf den
-ersten beiden läuft nur die Betriebssystem-Vorbereitung; `OL_node0` installiert
+`vagrant up` startet `ol-node1`, `ol-node2` und zuletzt `ol-node0`. Auf den
+ersten beiden läuft nur die Betriebssystem-Vorbereitung; `ol-node0` installiert
 danach alles. Die Vorlage nennt 3,5 Stunden allein für das RAC.
 
 Die Installation besteht aus diesen Schritten (Skript `oracle/scripts/50_install.sh`):
@@ -250,7 +250,7 @@ Die Installation besteht aus diesen Schritten (Skript `oracle/scripts/50_install
 Bricht ein Schritt ab, nach der Korrektur fortsetzen:
 
 ```powershell
-vagrant provision OL_node0 --provision-with install
+vagrant provision ol-node0 --provision-with install
 ```
 
 Erledigte Schritte haben einen Marker `/var/lib/lab/<schritt>.done` auf

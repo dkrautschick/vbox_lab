@@ -38,6 +38,10 @@ network:
   domain: "localdomain"
 
 # -----------------------------------------------------------------------------
+# Knotennamen: "name" ist zugleich VM-Name in VirtualBox, Maschinenname in
+# Vagrant und Hostname im Gast. Erlaubt sind Kleinbuchstaben, Ziffern und
+# Bindestriche (keine Unterstriche - die sind in Hostnamen nicht zulaessig).
+#
 # IP-Plan (Bereich 192.168.0.210-240)
 #   210-212  Debian-Knoten          213  frei (z. B. Patroni-VIP)
 #   215-217  Fedora-Knoten          218  frei (z. B. Patroni-VIP)
@@ -54,9 +58,9 @@ debian:
   memory: 4096
   disk_gb: 70
   nodes:
-    - { name: "deb_node0", hostname: "deb-node0", ip: "192.168.0.210" }
-    - { name: "deb_node1", hostname: "deb-node1", ip: "192.168.0.211" }
-    - { name: "deb_node2", hostname: "deb-node2", ip: "192.168.0.212" }
+    - { name: "deb-node0", ip: "192.168.0.210" }
+    - { name: "deb-node1", ip: "192.168.0.211" }
+    - { name: "deb-node2", ip: "192.168.0.212" }
 
 fedora:
   # Fedora veroeffentlicht die Box nur als Datei, nicht in einer Registry.
@@ -67,9 +71,9 @@ fedora:
   memory: 4096
   disk_gb: 70
   nodes:
-    - { name: "fed_node0", hostname: "fed-node0", ip: "192.168.0.215" }
-    - { name: "fed_node1", hostname: "fed-node1", ip: "192.168.0.216" }
-    - { name: "fed_node2", hostname: "fed-node2", ip: "192.168.0.217" }
+    - { name: "fed-node0", ip: "192.168.0.215" }
+    - { name: "fed-node1", ip: "192.168.0.216" }
+    - { name: "fed-node2", ip: "192.168.0.217" }
 
 # PostgreSQL-Ausstattung der Debian- und Fedora-Knoten
 postgres:
@@ -90,9 +94,9 @@ oracle:
   # Reihenfolge = Startreihenfolge. Der Knoten mit role "rac1" muss als letzter
   # stehen: er steuert die gesamte Installation und braucht die anderen beiden.
   nodes:
-    - { name: "OL_node1", hostname: "ol-node1", role: "rac2",    ip: "192.168.0.221", vip: "192.168.0.224", priv_ip: "192.168.10.11" }
-    - { name: "OL_node2", hostname: "ol-node2", role: "standby", ip: "192.168.0.222" }
-    - { name: "OL_node0", hostname: "ol-node0", role: "rac1",    ip: "192.168.0.220", vip: "192.168.0.223", priv_ip: "192.168.10.10" }
+    - { name: "ol-node1", role: "rac2",    ip: "192.168.0.221", vip: "192.168.0.224", priv_ip: "192.168.10.11" }
+    - { name: "ol-node2", role: "standby", ip: "192.168.0.222" }
+    - { name: "ol-node0", role: "rac1",    ip: "192.168.0.220", vip: "192.168.0.223", priv_ip: "192.168.10.10" }
   scan:
     name: "ol-scan"
     ips: ["192.168.0.225", "192.168.0.226", "192.168.0.227"]
