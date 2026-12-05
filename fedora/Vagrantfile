@@ -1,0 +1,16 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Fedora 45: drei PostgreSQL-Knoten. Alle Einstellungen stehen in ../config/lab.yml,
+# die gemeinsame Logik in ../lib/lab.rb.
+#
+#   vagrant up              alle drei Knoten bauen
+#   vagrant up fed_node0    nur einen Knoten
+#   vagrant provision       Provisioning wiederholen (ueberspringt Erledigtes)
+#   vagrant ssh fed_node0   anmelden
+
+require_relative "../lib/lab"
+
+Vagrant.configure("2") do |config|
+  Lab.pg_environment(config, "fedora")
+end

@@ -1,0 +1,10 @@
+# Vagrant-Zustand der einzelnen Umgebungen
+.vagrant/
+
+# Oracle-Installationsmedien (selbst von oracle.com laden) und Cluster-Schluessel
+oracle/software/*.zip
+oracle/.keys/
+
+# gemeinsame ASM-Platten, falls vm_folder leer ist
+oracle/vbox_lab_rac_shared/
+*.vdi

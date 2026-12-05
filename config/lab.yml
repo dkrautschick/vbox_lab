@@ -1,0 +1,127 @@
+# =============================================================================
+# vbox_lab - zentrale Konfiguration fuer alle drei Umgebungen
+# =============================================================================
+# Alles, was man typischerweise anpassen will (Ordner, Netz, IPs, Groessen),
+# steht hier. Die Vagrantfiles in debian/, fedora/ und oracle/ lesen diese Datei.
+
+# Ordner, in dem die VMs liegen sollen. Leer lassen ("") = VirtualBox-Standard.
+# Liegt der VirtualBox-Standardordner bereits hier, passiert nichts weiter;
+# sonst wird jede VM direkt nach dem Import per "VBoxManage movevm" verschoben.
+vm_folder: "D:/VM"
+
+# Zeitzone der VMs (leer = Voreinstellung der Box, meist UTC)
+timezone: "Europe/Berlin"
+
+# Oeffentliche SSH-Schluessel vom Host, die beim Benutzer "vagrant" hinterlegt
+# werden. Damit klappt "ssh vagrant@192.168.0.210" direkt aus dem Heimnetz.
+# Nicht vorhandene Dateien werden uebersprungen.
+ssh_public_keys:
+  - "~/.ssh/id_ed25519.pub"
+  - "~/.ssh/id_rsa.pub"
+
+# Die Boxen bringen teils das Standardpasswort "vagrant" mit. Da die VMs im
+# Heimnetz haengen, wird die Passwort-Anmeldung per SSH abgeschaltet.
+ssh_password_login: false
+
+network:
+  # Name des Host-Adapters fuer die Netzwerkbruecke, exakt wie in
+  #   VBoxManage list bridgedifs   (Zeile "Name:")
+  # Leer = Vagrant fragt bei jedem "vagrant up" interaktiv nach.
+  bridge_adapter: ""
+  prefix: 24                    # 192.168.0.0/24
+  gateway: "192.168.0.1"        # nur genutzt, wenn default_route_via_bridge: true
+  # false = Internet laeuft ueber das NAT-Interface (Vagrant-Standard), die
+  #         192.168.0.x-Adresse dient nur der Erreichbarkeit im Heimnetz.
+  # true  = Standardroute ueber die Bridge (noetig, wenn die VMs auch aus
+  #         anderen Subnetzen/VPN erreichbar sein sollen).
+  default_route_via_bridge: false
+  domain: "localdomain"
+
+# -----------------------------------------------------------------------------
+# IP-Plan (Bereich 192.168.0.210-240)
+#   210-212  Debian-Knoten          213  frei (z. B. Patroni-VIP)
+#   215-217  Fedora-Knoten          218  frei (z. B. Patroni-VIP)
+#   220-222  Oracle-Knoten          223-224  RAC-VIPs      225-227  SCAN
+#   228-240  frei
+# Diese Adressen duerfen NICHT im DHCP-Bereich des Routers liegen.
+# -----------------------------------------------------------------------------
+
+debian:
+  box: "bento/debian-13"
+  box_url: ""                   # leer = Vagrant-Registry
+  os_upgrade: true              # Box (13.1) beim ersten Start auf aktuelles 13.x bringen
+  cpus: 2
+  memory: 4096
+  disk_gb: 70
+  nodes:
+    - { name: "deb_node0", hostname: "deb-node0", ip: "192.168.0.210" }
+    - { name: "deb_node1", hostname: "deb-node1", ip: "192.168.0.211" }
+    - { name: "deb_node2", hostname: "deb-node2", ip: "192.168.0.212" }
+
+fedora:
+  # Fedora veroeffentlicht die Box nur als Datei, nicht in einer Registry.
+  box: "fedora45-cloud-base"
+  os_upgrade: true              # alle Pakete beim ersten Start aktualisieren
+  box_url: "https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Vagrant-VirtualBox-45-1.4.x86_64.vagrant.virtualbox.box"
+  cpus: 2
+  memory: 4096
+  disk_gb: 70
+  nodes:
+    - { name: "fed_node0", hostname: "fed-node0", ip: "192.168.0.215" }
+    - { name: "fed_node1", hostname: "fed-node1", ip: "192.168.0.216" }
+    - { name: "fed_node2", hostname: "fed-node2", ip: "192.168.0.217" }
+
+# PostgreSQL-Ausstattung der Debian- und Fedora-Knoten
+postgres:
+  versions: "10 11 12 13 14 15 16 17 18 19"
+  install_etcd: false           # DCS fuer Patroni; true = etcd-Pakete mitinstallieren
+  build_missing_from_source: true
+
+oracle:
+  box: "oraclelinux/10"
+  box_url: "https://oracle.github.io/vagrant-projects/boxes/oraclelinux/10.json"
+  os_upgrade: false             # wie in der oracle-base-Vorlage: Box-Stand (10.1) beibehalten
+  cpus: 2
+  memory: 8192
+  disk_gb: 70
+  # Privates Interconnect-Netz der beiden RAC-Knoten (VirtualBox "Internes Netzwerk")
+  private_net_name: "vbox_lab_rac_priv"
+  private_prefix: 24
+  # Reihenfolge = Startreihenfolge. Der Knoten mit role "rac1" muss als letzter
+  # stehen: er steuert die gesamte Installation und braucht die anderen beiden.
+  nodes:
+    - { name: "OL_node1", hostname: "ol-node1", role: "rac2",    ip: "192.168.0.221", vip: "192.168.0.224", priv_ip: "192.168.10.11" }
+    - { name: "OL_node2", hostname: "ol-node2", role: "standby", ip: "192.168.0.222" }
+    - { name: "OL_node0", hostname: "ol-node0", role: "rac1",    ip: "192.168.0.220", vip: "192.168.0.223", priv_ip: "192.168.10.10" }
+  scan:
+    name: "ol-scan"
+    ips: ["192.168.0.225", "192.168.0.226", "192.168.0.227"]
+  cluster_name: "ol-cluster"
+  # Gemeinsame ASM-Platten der RAC-Knoten. VirtualBox verlangt fuer "shareable"
+  # Platten eine feste Groesse - diese werden also sofort voll belegt.
+  asm:
+    folder: ""                  # leer = <vm_folder>/vbox_lab_rac_shared
+    crs_gb: 2                   # 3 Platten, NORMAL redundancy
+    data_gb: 30
+    reco_gb: 20
+  # Wie die Installationsmedien aus oracle/software in die VMs kommen:
+  #   synced_folder = VirtualBox Shared Folder (Standard, nichts wird kopiert)
+  #   upload        = Kopie per SSH nach /var/tmp/lab_software (falls der
+  #                   Shared Folder in der Box nicht funktioniert)
+  software_transfer: "synced_folder"
+  software:
+    grid_zip: "LINUX.X64_2326100_grid_home.zip"
+    db_zip:   "LINUX.X64_2326100_db_home.zip"
+  db:
+    name: "cdbrac"              # db_name; RAC-Instanzen cdbrac1/cdbrac2
+    standby_unique_name: "cdbrac_stby"
+    pdb: "pdb1"
+    memory_mb: 2048             # SGA+PGA je Instanz
+  # Laborpasswoerter. orapwd verlangt >= 8 Zeichen mit Ziffer und Sonderzeichen.
+  # Als Sonderzeichen nur _ oder # verwenden: $ " ` \ und Leerzeichen werden
+  # auf dem Weg durch die Shell-Skripte nicht unbeschadet durchgereicht.
+  passwords:
+    root: "Vbox_Lab_2026"
+    oracle: "Vbox_Lab_2026"
+    sys: "Vbox_Lab_2026"
+    pdbadmin: "Vbox_Lab_2026"

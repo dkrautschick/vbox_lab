@@ -1,0 +1,19 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Oracle Linux 10: Zwei-Knoten-RAC (OL_node0, OL_node1) plus Physical Standby
+# (OL_node2) mit Oracle AI Database 26ai und Data-Guard-Broker.
+# Alle Einstellungen stehen in ../config/lab.yml, die Logik in ../lib/lab.rb.
+#
+# Vorher die beiden Archive von oracle.com nach oracle/software legen:
+#   LINUX.X64_2326100_grid_home.zip   LINUX.X64_2326100_db_home.zip
+#
+#   vagrant up                                          alles bauen (mehrere Stunden)
+#   vagrant provision OL_node0 --provision-with install Installation fortsetzen
+#   vagrant halt / vagrant up                           stoppen / starten
+
+require_relative "../lib/lab"
+
+Vagrant.configure("2") do |config|
+  Lab.oracle_environment(config)
+end

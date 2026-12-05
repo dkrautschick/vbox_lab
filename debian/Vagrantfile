@@ -1,0 +1,16 @@
+# -*- mode: ruby -*-
+# vi: set ft=ruby :
+#
+# Debian 13: drei PostgreSQL-Knoten. Alle Einstellungen stehen in ../config/lab.yml,
+# die gemeinsame Logik in ../lib/lab.rb.
+#
+#   vagrant up              alle drei Knoten bauen
+#   vagrant up deb_node0    nur einen Knoten
+#   vagrant provision       Provisioning wiederholen (ueberspringt Erledigtes)
+#   vagrant ssh deb_node0   anmelden
+
+require_relative "../lib/lab"
+
+Vagrant.configure("2") do |config|
+  Lab.pg_environment(config, "debian")
+end

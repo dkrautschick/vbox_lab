@@ -1,0 +1,10 @@
+# Die Skripte laufen in Linux-VMs und brauchen Unix-Zeilenenden - auch wenn
+# das Repository unter Windows ausgecheckt wird.
+* text=auto eol=lf
+*.sh  text eol=lf
+*.rb  text eol=lf
+*.yml text eol=lf
+*.conf text eol=lf
+Vagrantfile text eol=lf
+*.zip binary
+*.box binary
