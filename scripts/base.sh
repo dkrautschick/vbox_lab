@@ -236,11 +236,27 @@ harden_ssh() {
   fi
 }
 
+# Werkzeuge, die auf jeder VM vorhanden sein sollen. Laeuft bei jedem
+# Provisioning, damit auch schon gebaute VMs sie nachtraeglich bekommen.
+LAB_TOOLS="wget"
+ensure_tools() {
+  local t
+  for t in $LAB_TOOLS; do
+    command -v "$t" >/dev/null 2>&1 && continue
+    log "Installiere $t ..."
+    if [ "$DISTRO" = debian ]; then
+      retry apt-get update -q || true
+    fi
+    retry pkg_install "$t" || die "$t liess sich nicht installieren."
+  done
+}
+
 banner "Grundeinrichtung $LAB_HOSTNAME ($DISTRO)"
 write_env
 set_hostname
 run_step base_packages base_packages
 run_step grow_rootfs grow_rootfs
+ensure_tools
 if [ "${LAB_OS_UPGRADE:-false}" = "true" ]; then
   run_step os_upgrade os_upgrade
 fi

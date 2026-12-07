@@ -111,6 +111,7 @@ Laborschlüssel an und dürfen `sudo` ohne Passwort für alles. Zusätzlich werd
 vorhandene eigene Schlüssel vom Host hinterlegt (`~/.ssh/id_ed25519.pub`,
 `id_rsa.pub`). Passwort-Anmeldung per SSH ist abgeschaltet.
 
+- **`/home/postgres`:** Arbeitsverzeichnis des Benutzers `postgres` auf jeder VM. Sein Home bleibt `/var/lib/postgresql` (Debian) bzw. `/var/lib/pgsql`, wo es die PostgreSQL-Pakete erwarten.
 - **Bestehende VMs nachziehen:** `vagrant provision` im Umgebungsordner.
 - **Anderer Rechner im Heimnetz:** `vbox_lab_ed25519` und `vbox_lab.conf` dorthin nach `~/.ssh` kopieren und die Include-Zeile eintragen.
 - **Termius und andere SSH-Programme:** `vbox_lab.conf` importieren; der Schlüssel steht darin als `IdentityFile`.

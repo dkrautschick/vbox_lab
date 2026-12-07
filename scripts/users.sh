@@ -68,12 +68,25 @@ sudo_for_all() {
   rm -f "$tmp"
 }
 
+# Arbeitsverzeichnis /home/postgres. Das Home des Benutzers bleibt dort, wo es
+# die PostgreSQL-Pakete erwarten (/var/lib/postgresql bzw. /var/lib/pgsql).
+postgres_workdir() {
+  local dir=/home/postgres
+  id postgres >/dev/null 2>&1 || return 0
+  [ -d "$dir" ] || install -d -m 0700 "$dir"
+  chown "postgres:$(id -gn postgres)" "$dir"
+  if command -v restorecon >/dev/null 2>&1; then
+    restorecon "$dir" 2>/dev/null || true
+  fi
+}
+
 banner "Benutzer auf $(hostname): $USERS"
 for u in $USERS; do
   ensure_user "$u"
   allow_key_login "$u"
   install_authorized_keys "$u"
 done
+postgres_workdir
 sudo_for_all
 [ -n "${LAB_SSH_PUBKEYS:-}" ] || warn "Keine SSH-Schluessel konfiguriert - Anmeldung als $USERS nur ueber 'sudo su -'."
 log "Benutzer eingerichtet: $USERS (SSH-Schluessel, sudo ohne Passwort)."
