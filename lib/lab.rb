@@ -235,6 +235,40 @@ module Lab
     puts "[vbox_lab] Include-Zeile in #{user_cfg} eingetragen."
   end
 
+  # Vagrant vergroessert VMDK-Platten ueber einen Umweg (VMDK -> VDI -> VMDK)
+  # und benennt dabei die Originaldatei um, waehrend VirtualBox sie unter
+  # Windows gelegentlich noch kurz geoeffnet hat ("Permission denied ...
+  # rb_file_s_rename"). Vagrant stellt den Ausgangszustand dann selbst wieder
+  # her; dieser Zusatz wiederholt den Vorgang, statt die VM aufzugeben.
+  def retry_disk_resize
+    return if @disk_retry_installed
+
+    @disk_retry_installed = true
+    require Vagrant.source_root.join("plugins", "providers", "virtualbox", "cap", "configure_disks").to_s
+    cap = VagrantPlugins::ProviderVirtualBox::Cap::ConfigureDisks
+    return unless cap.respond_to?(:resize_disk) && cap.method(:resize_disk).arity == 4
+
+    retry_mod = Module.new do
+      def resize_disk(machine, disk_config, defined_disk, controller)
+        attempt = 1
+        begin
+          super
+        rescue Errno::EACCES
+          raise if attempt >= 4
+
+          machine.ui.warn("[vbox_lab] Die Plattendatei war noch gesperrt. " \
+                          "Versuch #{attempt + 1} von 4 in #{attempt * 10} s ...")
+          sleep(attempt * 10)
+          attempt += 1
+          retry
+        end
+      end
+    end
+    cap.singleton_class.prepend(retry_mod)
+  rescue StandardError, LoadError => e
+    warn "[vbox_lab] Wiederholung der Plattenvergroesserung nicht eingerichtet: #{e.message}"
+  end
+
   # Vorbereitung auf dem Host - nur bei Kommandos, die VMs bauen oder
   # provisionieren. Fehler hier duerfen Vagrant nicht aufhalten.
   def prepare_host
@@ -250,6 +284,7 @@ module Lab
 
   # --------------------------------------------------- gemeinsame VM-Definition
   def common_vm(node, env_name, n)
+    retry_disk_resize if defined?(Vagrant) && Vagrant.respond_to?(:source_root)
     e = CFG[env_name]
     node.vm.box = e["box"]
     node.vm.box_url = e["box_url"] unless e["box_url"].to_s.empty?
