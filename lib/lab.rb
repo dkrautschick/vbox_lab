@@ -22,6 +22,12 @@ module Lab
     end
   end
 
+  Array(CFG["login_users"]).each do |u|
+    next if u.to_s.match?(/\A[a-z_][a-z0-9_-]*\z/)
+
+    raise "config/lab.yml: '#{u}' in login_users ist kein gueltiger Benutzername."
+  end
+
   module_function
 
   def cfg
@@ -114,20 +120,132 @@ module Lab
       "LAB_TIMEZONE"      => CFG["timezone"].to_s,
       "LAB_OS_UPGRADE"    => CFG[env_name]["os_upgrade"] ? "true" : "false",
       "LAB_SSH_PUBKEYS"   => host_ssh_pubkeys,
+      "LAB_USERS"         => login_users.join(" "),
       "LAB_SSH_PASSWORD_LOGIN" => CFG["ssh_password_login"] ? "true" : "false",
       # "IP=Hostname" fuer alle Knoten der Umgebung -> /etc/hosts
       "LAB_PEERS"         => CFG[env_name]["nodes"].map { |p| "#{p['ip']}=#{p['name']}" }.join(" ")
     }
   end
 
-  # Oeffentliche SSH-Schluessel des Host-Benutzers (config: ssh_public_keys).
-  # Sie werden beim Benutzer vagrant hinterlegt, damit "ssh vagrant@<IP>"
-  # aus dem Heimnetz ohne den Vagrant-Schluessel funktioniert.
+  # ------------------------------------------------- SSH: Schluessel und Config
+  def login_users
+    Array(CFG["login_users"]).map(&:to_s)
+  end
+
+  # Privater Laborschluessel auf dem Host (nil = abgeschaltet).
+  def lab_key_path
+    f = CFG["ssh_lab_key"].to_s.strip
+    f.empty? ? nil : File.expand_path(f)
+  end
+
+  # Legt den Laborschluessel einmalig an. Ein vorhandener Schluessel wird nie
+  # ueberschrieben.
+  def ensure_lab_key
+    path = lab_key_path
+    return if path.nil? || File.exist?(path)
+
+    FileUtils.mkdir_p(File.dirname(path))
+    if defined?(Vagrant::Util::Keypair)
+      _raw, private_key, openssh_pub = Vagrant::Util::Keypair.create(nil, type: :ed25519)
+      public_line = openssh_pub.strip.split(/\s+/).first(2).join(" ") + " vbox_lab"
+      # binmode: unter Windows wuerden sonst Zeilenenden in CRLF umgewandelt
+      File.open(path, File::WRONLY | File::CREAT | File::EXCL | File::BINARY, 0o600) { |f| f.write(private_key) }
+      File.binwrite("#{path}.pub", public_line + "\n")
+    else
+      system("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "vbox_lab", "-f", path) ||
+        raise("ssh-keygen fehlgeschlagen")
+    end
+    puts "[vbox_lab] SSH-Schluessel fuer das Labor angelegt: #{path}"
+  end
+
+  # Oeffentliche Schluessel, die in den VMs hinterlegt werden: der Labor-
+  # schluessel und die Schluessel aus ssh_public_keys (soweit vorhanden).
   def host_ssh_pubkeys
-    Array(CFG["ssh_public_keys"]).map { |f| File.expand_path(f.to_s) }
-                                 .select { |f| File.file?(f) }
-                                 .map { |f| File.read(f).strip }
-                                 .reject(&:empty?).join("\n")
+    files = []
+    files << "#{lab_key_path}.pub" if lab_key_path
+    files.concat(Array(CFG["ssh_public_keys"]).map { |f| File.expand_path(f.to_s) })
+    files.select { |f| File.file?(f) }
+         .map { |f| File.read(f).strip }
+         .reject(&:empty?).uniq.join("\n")
+  end
+
+  # Pfad fuer die SSH-Config: unterhalb des Home-Verzeichnisses als ~/...
+  def ssh_display_path(path)
+    home = File.expand_path("~")
+    shown = path.start_with?("#{home}/") ? "~/#{path[(home.length + 1)..]}" : path
+    shown.include?(" ") ? "\"#{shown}\"" : shown
+  end
+
+  # Eintraege fuer alle Knoten aller Umgebungen: <knoten> meldet als vagrant
+  # an, <knoten>-<benutzer> als einer der login_users.
+  def ssh_config_text
+    sc   = CFG["ssh_config"] || {}
+    key  = lab_key_path
+    out  = ["# vbox_lab - automatisch erzeugt aus config/lab.yml (lib/lab.rb).",
+            "# Nicht von Hand aendern: die Datei wird bei \"vagrant up\", \"provision\"",
+            "# und \"reload\" neu geschrieben.", ""]
+    %w[debian fedora oracle].each do |env_name|
+      out << "# --- #{env_name}"
+      CFG[env_name]["nodes"].sort_by { |n| n["name"] }.each do |n|
+        (["vagrant"] + login_users).uniq.each do |user|
+          out << "Host #{user == 'vagrant' ? n['name'] : "#{n['name']}-#{user}"}"
+          out << "  HostName #{n['ip']}"
+          out << "  User #{user}"
+          out << "  Port 22"
+          if key
+            out << "  IdentityFile #{ssh_display_path(key)}"
+            out << "  IdentitiesOnly yes"
+          end
+          unless sc["verify_host_keys"]
+            # wie "vagrant ssh": neu gebaute VMs haben neue Host-Schluessel
+            out << "  UserKnownHostsFile /dev/null"
+            out << "  StrictHostKeyChecking no"
+            out << "  LogLevel ERROR"
+          end
+          out << ""
+        end
+      end
+    end
+    out.join("\n")
+  end
+
+  def write_ssh_config
+    sc   = CFG["ssh_config"] || {}
+    file = sc["file"].to_s.strip
+    return if file.empty?
+
+    path = File.expand_path(file)
+    text = ssh_config_text
+    FileUtils.mkdir_p(File.dirname(path))
+    unless File.exist?(path) && File.binread(path) == text
+      File.binwrite(path, text)
+      puts "[vbox_lab] SSH-Konfiguration geschrieben: #{path}"
+    end
+    return unless sc["include_in_user_config"]
+
+    # Eine Include-Zeile am Anfang von ~/.ssh/config; der Rest bleibt wie er ist.
+    user_cfg = File.expand_path("~/.ssh/config")
+    FileUtils.mkdir_p(File.dirname(user_cfg))
+    target   = File.dirname(path) == File.dirname(user_cfg) ? File.basename(path) : path
+    existing = File.exist?(user_cfg) ? File.binread(user_cfg) : ""
+    return if existing.match?(/^[ \t]*Include[ \t]+"?#{Regexp.escape(target)}"?[ \t]*\r?$/i)
+
+    quoted = target.include?(" ") ? "\"#{target}\"" : target
+    File.binwrite(user_cfg, "# vbox_lab: Hosts des VirtualBox-Labors\nInclude #{quoted}\n\n" + existing)
+    puts "[vbox_lab] Include-Zeile in #{user_cfg} eingetragen."
+  end
+
+  # Vorbereitung auf dem Host - nur bei Kommandos, die VMs bauen oder
+  # provisionieren. Fehler hier duerfen Vagrant nicht aufhalten.
+  def prepare_host
+    return if @host_prepared
+    return unless (ARGV & %w[up provision reload]).any?
+
+    @host_prepared = true
+    ensure_lab_key
+    write_ssh_config
+  rescue StandardError => e
+    warn "[vbox_lab] SSH-Schluessel/-Konfiguration auf dem Host nicht eingerichtet: #{e.message}"
   end
 
   # --------------------------------------------------- gemeinsame VM-Definition
@@ -287,6 +405,7 @@ module Lab
   end
 
   def oracle_environment(config)
+    prepare_host
     asm_ready = ensure_asm_disks
     keys_dir  = cluster_keys_dir
     software  = File.join(ROOT, "oracle", "software")
@@ -337,6 +456,8 @@ module Lab
                           inline: "bash /tmp/lab/scripts/base.sh"
         node.vm.provision "os-prep", type: "shell", env: env,
                           inline: "bash /tmp/lab/oracle/10_os_prep.sh"
+        node.vm.provision "users", type: "shell", env: env,
+                          inline: "bash /tmp/lab/scripts/users.sh"
         next unless n["role"] == "rac1"
 
         # Die eigentliche Installation (Grid, RAC-DB, Standby, Broker) steuert
@@ -350,6 +471,7 @@ module Lab
 
   # ---------------------------------------- Debian-/Fedora-Umgebung (PostgreSQL)
   def pg_environment(config, env_name)
+    prepare_host
     pg = CFG["postgres"]
     CFG[env_name]["nodes"].each do |n|
       config.vm.define n["name"] do |node|
@@ -364,6 +486,8 @@ module Lab
                           inline: "bash /tmp/lab/scripts/base.sh"
         node.vm.provision "postgres", type: "shell", env: env,
                           inline: "bash /tmp/lab/postgres/provision.sh"
+        node.vm.provision "users", type: "shell", env: env,
+                          inline: "bash /tmp/lab/scripts/users.sh"
       end
     end
   end

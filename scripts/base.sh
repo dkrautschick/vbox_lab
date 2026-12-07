@@ -221,21 +221,6 @@ configure_hosts() {
   rm -f "$tmp"
 }
 
-# Oeffentliche SSH-Schluessel des Host-Benutzers fuer den Benutzer vagrant.
-install_ssh_keys() {
-  [ -n "${LAB_SSH_PUBKEYS:-}" ] || return 0
-  local home=/home/vagrant key
-  [ -d "$home" ] || return 0
-  install -d -m 0700 -o vagrant -g vagrant "$home/.ssh"
-  touch "$home/.ssh/authorized_keys"
-  while IFS= read -r key; do
-    [ -n "$key" ] || continue
-    grep -qxF "$key" "$home/.ssh/authorized_keys" || echo "$key" >> "$home/.ssh/authorized_keys"
-  done <<< "$LAB_SSH_PUBKEYS"
-  chown vagrant:vagrant "$home/.ssh/authorized_keys"
-  chmod 0600 "$home/.ssh/authorized_keys"
-}
-
 # Die VMs haengen per Bridge im Heimnetz; die Boxen bringen aber teils das
 # Standardpasswort "vagrant" mit. Anmeldung deshalb nur noch per Schluessel.
 harden_ssh() {
@@ -261,6 +246,6 @@ if [ "${LAB_OS_UPGRADE:-false}" = "true" ]; then
 fi
 configure_network
 configure_hosts
-install_ssh_keys
+install_authorized_keys vagrant      # weitere Benutzer: scripts/users.sh
 harden_ssh
 log "Grundeinrichtung abgeschlossen: $LAB_HOSTNAME -> $LAB_PUBLIC_IP"

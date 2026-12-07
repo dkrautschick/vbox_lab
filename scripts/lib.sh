@@ -75,3 +75,31 @@ dev_by_mac() {
   done
   return 1
 }
+
+# Hinterlegt die oeffentlichen Schluessel aus LAB_SSH_PUBKEYS (einer je Zeile)
+# bei einem Benutzer. Vorhandene Eintraege bleiben erhalten.
+install_authorized_keys() {
+  local user=$1 home group file key
+  [ -n "${LAB_SSH_PUBKEYS:-}" ] || return 0
+  home=$(getent passwd "$user" | cut -d: -f6)
+  if [ -z "$home" ] || [ ! -d "$home" ]; then
+    return 0
+  fi
+  group=$(id -gn "$user")
+  file="$home/.ssh/authorized_keys"
+  install -d -m 0700 -o "$user" -g "$group" "$home/.ssh"
+  touch "$file"
+  # Letzte Zeile ohne Zeilenende? Dann wuerde der naechste Schluessel angeklebt.
+  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then
+    echo >> "$file"
+  fi
+  while IFS= read -r key; do
+    [ -n "$key" ] || continue
+    grep -qxF "$key" "$file" || echo "$key" >> "$file"
+  done <<< "$LAB_SSH_PUBKEYS"
+  chown "$user:$group" "$file"
+  chmod 0600 "$file"
+  if command -v restorecon >/dev/null 2>&1; then
+    restorecon -R "$home/.ssh" 2>/dev/null || true
+  fi
+}

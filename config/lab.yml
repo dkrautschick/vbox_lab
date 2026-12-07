@@ -12,12 +12,34 @@ vm_folder: "D:/VM"
 # Zeitzone der VMs (leer = Voreinstellung der Box, meist UTC)
 timezone: "Europe/Berlin"
 
-# Oeffentliche SSH-Schluessel vom Host, die beim Benutzer "vagrant" hinterlegt
-# werden. Damit klappt "ssh vagrant@192.168.0.210" direkt aus dem Heimnetz.
+# Benutzer, die es zusaetzlich zu "vagrant" auf jeder VM gibt. Sie koennen
+# sich per SSH-Schluessel anmelden und duerfen sudo ohne Passwort fuer alles.
+login_users:
+  - "postgres"
+  - "oracle"
+
+# SSH-Schluessel fuer das Labor. Wird beim ersten "vagrant up" bzw.
+# "vagrant provision" auf dem Host angelegt (nie ueberschrieben) und bei
+# vagrant und allen login_users hinterlegt. Leer ("") = keinen anlegen.
+ssh_lab_key: "~/.ssh/vbox_lab_ed25519"
+
+# Weitere oeffentliche Schluessel vom Host, die ebenfalls hinterlegt werden.
 # Nicht vorhandene Dateien werden uebersprungen.
 ssh_public_keys:
   - "~/.ssh/id_ed25519.pub"
   - "~/.ssh/id_rsa.pub"
+
+# SSH-Konfiguration auf dem Host: je Knoten ein Eintrag <knoten> (Benutzer
+# vagrant) und <knoten>-<benutzer> fuer jeden der login_users, z. B.
+#   ssh deb-node0     ssh deb-node0-postgres     ssh ol-node0-oracle
+ssh_config:
+  file: "~/.ssh/vbox_lab.conf"    # leer ("") = keine Datei schreiben
+  # true = eine Zeile "Include vbox_lab.conf" an den Anfang von ~/.ssh/config
+  #        setzen (die Datei wird angelegt, falls es sie nicht gibt)
+  include_in_user_config: true
+  # false = Host-Schluessel nicht pruefen (wie "vagrant ssh"), weil neu gebaute
+  #         VMs neue Host-Schluessel bekommen. true = normale Pruefung.
+  verify_host_keys: false
 
 # Die Boxen bringen teils das Standardpasswort "vagrant" mit. Da die VMs im
 # Heimnetz haengen, wird die Passwort-Anmeldung per SSH abgeschaltet.

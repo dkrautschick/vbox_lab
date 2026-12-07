@@ -90,15 +90,36 @@ Frei bleiben 213, 214, 218, 219 und 228 – 240.
 ## Anmelden
 
 ```bash
-vagrant ssh deb-node0                 # aus dem Umgebungsordner
-ssh vagrant@192.168.0.210             # aus dem Heimnetz
+ssh deb-node0                # als vagrant
+ssh deb-node0-postgres       # als postgres
+ssh ol-node0-oracle          # als oracle
 ```
 
-Der zweite Weg nutzt deinen eigenen SSH-Schlüssel: `~/.ssh/id_ed25519.pub`
-bzw. `id_rsa.pub` vom Host werden beim Benutzer `vagrant` hinterlegt
-(`ssh_public_keys` in `config/lab.yml`). Ohne eigenen Schlüssel geht es mit
-dem von Vagrant erzeugten: `.vagrant/machines/<VM>/virtualbox/private_key`.
-Passwort-Anmeldung per SSH ist abgeschaltet.
+Das funktioniert vom Host aus ohne weitere Angaben, weil das Labor beim ersten
+`vagrant up` (und bei jedem `vagrant provision` oder `reload`) drei Dinge auf
+dem Host einrichtet:
+
+| Datei | Inhalt |
+|---|---|
+| `~/.ssh/vbox_lab_ed25519` | eigener SSH-Schlüssel für das Labor; wird einmal erzeugt und nie überschrieben |
+| `~/.ssh/vbox_lab.conf` | SSH-Konfiguration mit allen Knoten: `<knoten>` für vagrant, `<knoten>-postgres` und `<knoten>-oracle` |
+| `~/.ssh/config` | bekommt am Anfang die Zeile `Include vbox_lab.conf`; der übrige Inhalt bleibt unverändert |
+
+Auf jeder VM gibt es neben `vagrant` die Benutzer **`postgres`** und
+**`oracle`** (`login_users` in `config/lab.yml`). Alle drei melden sich mit dem
+Laborschlüssel an und dürfen `sudo` ohne Passwort für alles. Zusätzlich werden
+vorhandene eigene Schlüssel vom Host hinterlegt (`~/.ssh/id_ed25519.pub`,
+`id_rsa.pub`). Passwort-Anmeldung per SSH ist abgeschaltet.
+
+- **Bestehende VMs nachziehen:** `vagrant provision` im Umgebungsordner.
+- **Anderer Rechner im Heimnetz:** `vbox_lab_ed25519` und `vbox_lab.conf` dorthin nach `~/.ssh` kopieren und die Include-Zeile eintragen.
+- **Termius und andere SSH-Programme:** `vbox_lab.conf` importieren; der Schlüssel steht darin als `IdentityFile`.
+- **Host-Schlüssel:** werden für die Laborknoten nicht geprüft (wie bei `vagrant ssh`), weil neu gebaute VMs neue Host-Schlüssel bekommen. Mit `ssh_config.verify_host_keys: true` gilt die normale Prüfung.
+- `vagrant ssh deb-node0` geht weiterhin und braucht nichts davon.
+
+Hinweis zu sudo: Wer sich als `postgres` oder `oracle` anmelden oder in deren
+Namen Kommandos ausführen kann, ist damit root auf der VM. Für ein Labor ist
+das bequem, für alles andere nicht gedacht.
 
 ## VM-Ordner
 
